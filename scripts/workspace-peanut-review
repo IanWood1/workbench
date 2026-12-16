@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""Run Peanut with workspace session storage selected at invocation time."""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+# Honor tooling selection even when the script's env shebang found an older
+# interpreter through an inherited PATH.
+selected_python = os.environ.get('PR_PYTHON')
+if __name__ == '__main__' and selected_python and os.path.abspath(sys.executable) != os.path.abspath(selected_python):
+    if not os.access(selected_python, os.X_OK):
+        raise SystemExit('Missing tooling environment; run peanut-review-setup.sh first.')
+    os.execv(selected_python, [selected_python, __file__, *sys.argv[1:]])
+
+WORKSPACE = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(WORKSPACE / 'tools/peanut-review'))
+from peanut_review import cli, session
+
+
+def prepare(argv, workspace, main, cwd):
+    scope_parser = argparse.ArgumentParser(add_help=False)
+    scope_parser.add_argument('--review-scope', choices=('auto', 'public', 'internal'), default='auto')
+    scope, forwarded = scope_parser.parse_known_args(argv)
+    args = cli.build_parser().parse_args(forwarded)
+    if args.command not in ('start', 'init'):
+        return forwarded, None
+    target = Path(args.workspace).resolve() if args.command == 'init' else cwd.resolve()
+    internal = any(target.is_relative_to(root / 'projects-emu') for root in (workspace, main))
+    known = any(target.is_relative_to(root) for root in (workspace, main))
+    if scope.review_scope == 'auto' and not known:
+        raise ValueError('Cannot infer review scope outside the workspace; use --review-scope public or internal.')
+    boundary = ('internal' if internal else 'public') if scope.review_scope == 'auto' else scope.review_scope
+    root = main / '.cache/peanut-review' / ('sessions' if boundary == 'internal' else 'public-sessions')
+    selected = args.session or os.environ.get('PEANUT_SESSION')
+    if selected:
+        path = Path(selected).expanduser().resolve()
+        if not (path / 'session.json').is_file() and path.parent != root.resolve():
+            raise ValueError(f'New sessions must be direct children of {root}')
+        if args.session is None:
+            forwarded = ['--session', str(path), *forwarded]
+    if args.command == 'start':
+        if args.config is None:
+            forwarded += ['--config', str(workspace / '.cache/peanut-review/.peanut-review.json')]
+    elif not selected:
+        sid = args.id or session._generate_session_id()
+        session._validate_session_id(sid)
+        forwarded = ['--session', str(root / sid), *forwarded]
+    return forwarded, root
+
+
+def main(argv=None):
+    checkout = subprocess.check_output(['git', '-C', str(WORKSPACE), 'worktree', 'list', '--porcelain'], text=True).splitlines()[0].removeprefix('worktree ')
+    try:
+        # Config expansion must see the current boundary, not inherited shell state.
+        argv = sys.argv[1:] if argv is None else argv
+        forwarded, root = prepare(argv, WORKSPACE, Path(checkout), Path.cwd())
+        if root is not None:
+            os.environ['PWD'] = str(Path.cwd())
+            os.environ['PEANUT_REVIEW_ROOT'] = str(root)
+            parsed = cli.build_parser().parse_args(forwarded)
+            if parsed.command == 'start':
+                config, _ = cli._load_project_config(parsed.config)
+                if Path(config['reviewRoot']).resolve() != root.resolve():
+                    raise ValueError('The supplied config selects a different review root.')
+        if root is not None and parsed.command == 'init' and parsed.agents is None:
+            config = json.loads((WORKSPACE / '.cache/peanut-review/.peanut-review.json').read_text())
+            forwarded += ['--agents', json.dumps(config['agents'])]
+        return cli.main(forwarded)
+    except ValueError as error:
+        print(f'Error: {error}', file=sys.stderr)
+        return 2
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

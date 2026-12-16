@@ -1,0 +1,68 @@
+{
+  "_comment": "Modified for Workbench from sjain-stanford/claude-workspace (Apache-2.0).",
+  "reviewRoot": "$PEANUT_REVIEW_ROOT",
+  "workspaceRoot": "$PWD",
+  "repoRelative": ".",
+  "reviewAgentTimeoutSeconds": 2700,
+  "agents": [
+    {
+      "name": "Felix",
+      "model": "grok-4.7-xhigh",
+      "persona": "felix.md",
+      "runner": "cursor"
+    },
+    {
+      "name": "Lisa",
+      "model": "claude-opus-5-5-xhigh",
+      "persona": "lisa.md",
+      "runner": "cursor"
+    },
+    {
+      "name": "Petra",
+      "model": "gpt-6-astra",
+      "reasoningEffort": "medium",
+      "persona": "petra.md",
+      "runner": "codex"
+    },
+    {
+      "name": "Simone",
+      "model": "claude-opus-5-5-xhigh",
+      "persona": "simone.md",
+      "runner": "cursor"
+    },
+    {
+      "name": "Soren",
+      "model": "grok-4.7-xhigh",
+      "persona": "soren.md",
+      "runner": "cursor"
+    },
+    {
+      "name": "Vera",
+      "model": "gpt-6-astra",
+      "reasoningEffort": "medium",
+      "persona": "vera.md",
+      "runner": "codex"
+    },
+    {
+      "name": "Conrad",
+      "model": "gpt-6-astra",
+      "reasoningEffort": "medium",
+      "persona": "conrad.md",
+      "runner": "codex"
+    },
+    {
+      "model": "gpt-6-astra",
+      "reasoningEffort": "medium",
+      "runner": "codex",
+      "name": "Percy",
+      "persona": "percy.md"
+    },
+    {
+      "name": "Curator",
+      "model": "gpt-6-astra",
+      "reasoningEffort": "medium",
+      "runner": "codex",
+      "role": "curator"
+    }
+  ]
+}

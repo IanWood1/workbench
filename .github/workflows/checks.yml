@@ -1,0 +1,67 @@
+name: Workspace checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install publication checks
+        run: scripts/install-hooks.sh
+      - name: Check commit history for secrets and private workspace data
+        run: python scripts/check-publication.py --history
+      - name: Run hooks
+        run: .git/workbench-hooks/bin/pre-commit run --all-files --show-diff-on-failure
+
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install test utilities
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git jq tmux openssh-client openssh-server
+          sudo mkdir -p /run/sshd
+      - name: Install Neovim
+        # Older split-TUI versions hide editor directory changes from tmux.
+        run: |
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/neovim.tar.gz" \
+            https://github.com/neovim/neovim/releases/download/v0.11.6/nvim-linux-x86_64.tar.gz
+          tar -xzf "$RUNNER_TEMP/neovim.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/nvim-linux-x86_64/bin" >> "$GITHUB_PATH"
+      - name: Install Python dependencies
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -e './tools/peanut-review[dev]'
+      - name: Install publication scanner for integration tests
+        run: scripts/install-hooks.sh
+      - name: Run offline tests
+        env:
+          WORKBENCH_TEST_GITLEAKS: ${{ github.workspace }}/.git/workbench-hooks/bin/gitleaks
+        run: >-
+          .venv/bin/python -m pytest -q -ra
+          tests tools/peanut-review/tests
+          skills/gh-address-comments/tests skills/gh-fix-ci/tests
+          -n auto

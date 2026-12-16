@@ -1,0 +1,4 @@
+SPDX-License-Identifier: Apache-2.0
+
+Modified for Workbench from sjain-stanford/claude-workspace (Apache-2.0).
+The tool permissions use the Workbench project wrappers.

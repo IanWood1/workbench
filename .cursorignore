@@ -1,0 +1,3 @@
+!/projects/**
+# Private worktrees are opened individually when needed.
+/projects-emu/

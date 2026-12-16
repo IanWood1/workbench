@@ -1,0 +1,33 @@
+# Modified for Workbench from sjain-stanford/claude-workspace (Apache-2.0).
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "peanut-review"
+version = "0.1.0"
+description = "Structured multi-agent code review CLI"
+requires-python = ">=3.10"
+dependencies = ["Pygments>=2.10"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-xdist>=3", "PyYAML>=6"]
+
+[project.scripts]
+peanut-review = "peanut_review.__main__:main"
+
+[tool.setuptools.package-data]
+peanut_review = [
+    "personas/*.md",
+    "runners/*.sh",
+    "templates/*.json",
+    "templates/*.license",
+    "templates/*.md",
+    "web/assets/*",
+]
+
+[tool.pytest.ini_options]
+# Parallelize by default. The web tests dominate runtime (each spins up an
+# HTTP server) and are isolated via tmp_path + port=0, so they fan out cleanly.
+# `-n auto` scales the worker count to the available CPUs.
+addopts = "-n auto"

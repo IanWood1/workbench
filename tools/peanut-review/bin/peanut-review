@@ -1,0 +1,8 @@
+#!/bin/bash
+# Modified for Workbench from sjain-stanford/claude-workspace (Apache-2.0).
+# Import this checkout directly; install Python dependencies with workspace setup.
+# Sets PYTHONPATH so Python finds the peanut_review package.
+SCRIPT_DIR="$(dirname "$(realpath "$0")")"
+PACKAGE_DIR="$(dirname "$SCRIPT_DIR")"
+export PYTHONPATH="${PACKAGE_DIR}${PYTHONPATH:+:$PYTHONPATH}"
+exec "${PR_PYTHON:-python3}" -m peanut_review "$@"

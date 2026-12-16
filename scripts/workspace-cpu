@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Allow concurrent heavy commands and exclusive benchmark windows on this host."""
+
+import argparse
+import fcntl
+import os
+from pathlib import Path
+import socket
+import signal
+import subprocess
+import sys
+
+
+def acquire(handle, mode):
+    fcntl.flock(handle, mode)
+
+
+def available(handle, mode):
+    try:
+        acquire(handle, mode | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False
+    acquire(handle, fcntl.LOCK_UN)
+    return True
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", choices=("heavy", "benchmark", "status"))
+    parser.add_argument("command", nargs=argparse.REMAINDER)
+    args = parser.parse_args()
+    command = args.command
+    if command[:1] == ["--"]:
+        command = command[1:]
+    if (args.mode == "status" and command) or (args.mode != "status" and not command):
+        parser.error("use status, or heavy/benchmark -- COMMAND [ARG ...]")
+
+    # Host-wide for this user, including independent Workbench worktrees.
+    directory = Path(os.environ.get(
+        "WORKSPACE_CPU_STATE_DIR",
+        str(Path.home() / ".cache" / "workspace-cpu" / socket.gethostname()),
+    )).resolve()
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    scope = os.environ.get("WORKSPACE_CPU_SCOPE")
+    if args.mode != "status" and scope in (f"heavy:{directory}", f"benchmark:{directory}"):
+        if args.mode == "benchmark":
+            parser.error("cannot nest a benchmark reservation; finish the outer command first")
+        # Foreground descendants remain covered by their ancestor's reservation,
+        # including subprocesses that close inherited descriptors.
+        os.execvp(command[0], command)
+
+    with (directory / "admission.lock").open("a+") as admission, \
+            (directory / "activity.lock").open("a+") as activity:
+        if args.mode == "status":
+            if not available(admission, fcntl.LOCK_EX):
+                print("CPU admission busy (benchmark waiting/running, or a job entering)")
+            elif not available(activity, fcntl.LOCK_EX):
+                print("Heavy work running; new heavy commands may start")
+            else:
+                print("CPU coordination idle")
+            return
+
+        if args.mode == "benchmark":
+            print("workspace-cpu: waiting for a benchmark window; heavy jobs must drain", file=sys.stderr, flush=True)
+            acquire(admission, fcntl.LOCK_EX)
+            acquire(activity, fcntl.LOCK_EX)
+            print("workspace-cpu: benchmark window acquired", file=sys.stderr, flush=True)
+        else:
+            # A benchmark keeps admission closed until its command exits. Existing
+            # heavy jobs retain activity locks and can finish without interruption.
+            acquire(admission, fcntl.LOCK_SH)
+            acquire(activity, fcntl.LOCK_SH)
+            acquire(admission, fcntl.LOCK_UN)
+
+        os.environ["WORKSPACE_CPU_SCOPE"] = f"{args.mode}:{directory}"
+        os.environ["WORKSPACE_CPU_STATE_DIR"] = str(directory)
+        # Keep the locks here too: applications may close inherited descriptors.
+        # Give the command its own group so cancellation reaches its children.
+        child = None
+        pending_signals = []
+
+        def forward(signum, _frame):
+            if child is None:
+                pending_signals.append(signum)
+            else:
+                try:
+                    os.killpg(child.pid, signum)
+                except ProcessLookupError:
+                    pass
+
+        for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            signal.signal(signum, forward)
+        descriptors = (activity.fileno(),)
+        if args.mode == "benchmark":
+            descriptors += (admission.fileno(),)
+        child = subprocess.Popen(command, start_new_session=True, pass_fds=descriptors)
+        for signum in pending_signals:
+            forward(signum, None)
+        status = child.wait()
+        return status if status >= 0 else 128 - status
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except OSError as error:
+        print(f"workspace-cpu: {error}", file=sys.stderr)
+        sys.exit(127 if isinstance(error, FileNotFoundError) else 1)
