@@ -4,7 +4,7 @@ Imported from [sjain-stanford/claude-workspace](https://github.com/sjain-stanfor
 at commit `95fbef858c1fc6f226857fca1243845aff9fc3fd`.
 
 The import includes `tools/peanut-review/`, `skills/peanut-review/`, and the
-reference reviewer lineup from `.cache/peanut-review/.peanut-review.json`.
+reference reviewer lineup, now stored in [the Workbench config](../../config/peanut-review.json).
 The upstream Apache 2.0 license is preserved in [LICENSE](LICENSE).
 
 Local changes adapt paths, setup instructions, review permissions, and worktree

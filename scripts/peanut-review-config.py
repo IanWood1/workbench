@@ -11,7 +11,7 @@ def main():
     parser.add_argument("--performance", action="store_true", help="include Percy")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
-    config = json.loads((root / ".cache/peanut-review/.peanut-review.json").read_text())
+    config = json.loads((root / "config/peanut-review.json").read_text())
     if args.performance and not any(agent["name"] == "Percy" for agent in config["agents"]):
         curator = next(agent for agent in config["agents"] if agent.get("role") == "curator")
         performance = {

@@ -43,7 +43,7 @@ def prepare(argv, workspace, main, cwd):
             forwarded = ['--session', str(path), *forwarded]
     if args.command == 'start':
         if args.config is None:
-            forwarded += ['--config', str(workspace / '.cache/peanut-review/.peanut-review.json')]
+            forwarded += ['--config', str(workspace / 'config/peanut-review.json')]
     elif not selected:
         sid = args.id or session._generate_session_id()
         session._validate_session_id(sid)
@@ -66,7 +66,7 @@ def main(argv=None):
                 if Path(config['reviewRoot']).resolve() != root.resolve():
                     raise ValueError('The supplied config selects a different review root.')
         if root is not None and parsed.command == 'init' and parsed.agents is None:
-            config = json.loads((WORKSPACE / '.cache/peanut-review/.peanut-review.json').read_text())
+            config = json.loads((WORKSPACE / 'config/peanut-review.json').read_text())
             forwarded += ['--agents', json.dumps(config['agents'])]
         return cli.main(forwarded)
     except ValueError as error:

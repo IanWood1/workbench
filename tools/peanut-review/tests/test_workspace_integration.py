@@ -42,7 +42,7 @@ def test_workspace_environment_keeps_sessions_at_main_root(tmp_path, internal):
 def test_shared_config_uses_selected_lineup(monkeypatch, tmp_path, root_name):
     monkeypatch.setenv("PEANUT_REVIEW_ROOT", str(tmp_path / root_name))
     monkeypatch.setenv("PWD", str(tmp_path))
-    path = WORKSPACE / ".cache/peanut-review/.peanut-review.json"
+    path = WORKSPACE / "config/peanut-review.json"
     config = validate_project_config(
         json.loads(path.read_text()), config_path=path,
         default_personas_dir=WORKSPACE / "tools/peanut-review/peanut_review/personas",
@@ -97,13 +97,14 @@ def test_workspace_files_survive_global_excludes(tmp_path):
     repository.mkdir()
     subprocess.run(["git", "init", "-q", str(repository)], check=True)
     excludes = tmp_path / "global-ignore"
-    excludes.write_text(".claude/\n.cache/\nCLAUDE.md\nAGENTS.md\n")
+    excludes.write_text(".claude/\nCLAUDE.md\nAGENTS.md\n")
     subprocess.run(
         ["git", "-C", str(repository), "config", "core.excludesFile", str(excludes)],
         check=True,
     )
     shutil.copyfile(WORKSPACE / ".gitignore", repository / ".gitignore")
     paths = [
+        "config/peanut-review.json",
         ".cache/peanut-review/.peanut-review.json",
         ".cache/peanut-review/sessions/example/session.json",
         ".claude/settings.local.json", "CLAUDE.md", "AGENTS.md",
@@ -120,19 +121,20 @@ def test_workspace_files_survive_global_excludes(tmp_path):
         ["git", "-C", str(repository), "ls-files", "--others", "--exclude-standard"],
         text=True,
     ).splitlines()
-    assert ".cache/peanut-review/.peanut-review.json" in output
+    assert "config/peanut-review.json" in output
     assert ".claude/skills" in output
     assert ".agents/skills" in output
     assert "CLAUDE.md" in output
     assert "AGENTS.md" in output
     assert ".claude/settings.local.json" not in output
+    assert ".cache/peanut-review/.peanut-review.json" not in output
     assert ".cache/peanut-review/sessions/example/session.json" not in output
 
 
 def test_performance_flag_keeps_default_lineup_without_duplicates(monkeypatch, tmp_path):
     monkeypatch.setenv("PEANUT_REVIEW_ROOT", str(tmp_path / "sessions"))
     monkeypatch.setenv("PWD", str(tmp_path))
-    config_path = WORKSPACE / ".cache/peanut-review/.peanut-review.json"
+    config_path = WORKSPACE / "config/peanut-review.json"
     original = config_path.read_bytes()
     for arguments in ([], ["--performance"]):
         output = subprocess.check_output(

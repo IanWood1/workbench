@@ -13,7 +13,8 @@ loader.exec_module(module)
 def test_scope_ignores_stale_environment(tmp_path, monkeypatch, relative, expected):
     monkeypatch.setenv('PEANUT_REVIEW_ROOT', '/wrong')
     monkeypatch.delenv('PEANUT_SESSION', raising=False)
-    _, root = module.prepare(['start', '123', '--no-launch'], tmp_path, tmp_path, tmp_path / relative)
+    argv, root = module.prepare(['start', '123', '--no-launch'], tmp_path, tmp_path, tmp_path / relative)
+    assert argv[argv.index('--config') + 1] == str(tmp_path / 'config/peanut-review.json')
     assert root.name == expected
 
 def test_external_requires_override(tmp_path):
@@ -42,9 +43,9 @@ def test_init_keeps_shared_reviewer_lineup(tmp_path, monkeypatch):
     monkeypatch.setattr(module.Path, 'cwd', lambda: tmp_path)
     monkeypatch.setattr(module.subprocess, 'check_output', lambda *a, **k: f'worktree {tmp_path}\n')
     monkeypatch.delenv('PEANUT_SESSION', raising=False)
-    config = tmp_path / '.cache/peanut-review/.peanut-review.json'
+    config = tmp_path / 'config/peanut-review.json'
     config.parent.mkdir(parents=True)
-    agents = json.loads((ROOT / '.cache/peanut-review/.peanut-review.json').read_text())['agents']
+    agents = json.loads((ROOT / 'config/peanut-review.json').read_text())['agents']
     config.write_text(json.dumps({'agents': agents}))
     captured = []
     monkeypatch.setattr(module.cli, 'main', lambda argv: captured.extend(argv) or 0)

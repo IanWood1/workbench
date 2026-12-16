@@ -22,7 +22,6 @@ SHARED_PATHS = {
     b"projects/.gitkeep", b"projects/worktrees/.gitkeep",
     b"projects-emu/.gitkeep", b"projects-emu/worktrees/.gitkeep",
     b"plans/.gitkeep", b"reviews/.gitkeep", b".env.example",
-    b".cache/peanut-review/.peanut-review.json",
 }
 PRIVATE_TEXT = {
     "private IPv4 address": re.compile(
@@ -54,7 +53,7 @@ def check_text(data, label):
             raise ValueError(f"{label}, line {line}: {reason}")
 
 
-def collect_files(listing, objects, names):
+def collect_files(listing, objects, names, *, commit=None):
     # ls-files --stage and ls-tree both use three fields followed by TAB and path.
     for record in listing.split(b"\0"):
         if not record:
@@ -65,7 +64,13 @@ def collect_files(listing, objects, names):
             raise ValueError("Cannot check a nested repository or unmerged entry")
         oid = third if second == b"blob" else second
         check_text(path, "file name")
-        if path not in SHARED_PATHS and LOCAL_PATHS.search(path):
+        # Only the published root tracked the shared config in .cache.
+        # Its contents still go through the normal secret and privacy checks.
+        original_config = (
+            commit == b"06015525be66da77fb842d4c909ed9462af6599c"
+            and path == b".cache/peanut-review/.peanut-review.json"
+        )
+        if path not in SHARED_PATHS and not original_config and LOCAL_PATHS.search(path):
             raise ValueError(f"Local-only path in Git (object {oid[:12].decode()})")
         names.add(path)
         # Preserve the file types used by path-specific Gitleaks rules, even after renames.
@@ -99,7 +104,7 @@ def collect_history(tip, previous, objects, names, seen):
             continue
         seen.add(commit)
         objects[commit.decode()] = f"commit {commit[:12].decode()}"
-        collect_files(git("ls-tree", "-rz", commit), objects, names)
+        collect_files(git("ls-tree", "-rz", commit), objects, names, commit=commit)
 
 
 def scan(objects, names, payloads=None):

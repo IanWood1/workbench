@@ -290,7 +290,7 @@ only when installed and explicitly requested. The bundled `pr-review` and
 requested for its configured reviewers, curator, sessions, queue, or web UI.
 Never add another review workflow on top of a peanut session.
 
-Peanut review uses `.cache/peanut-review/.peanut-review.json` and stores sessions
+Peanut review uses `config/peanut-review.json` and stores sessions
 in the main workspace's ignored `.cache/peanut-review/public-sessions/` for
 public reviews and `.cache/peanut-review/sessions/` for internal reviews. Use a
 session within the appropriate shared root for each review; do not create per-PR

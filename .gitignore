@@ -16,11 +16,7 @@
 !/plans/.gitkeep
 /reviews/*
 !/reviews/.gitkeep
-!/.cache/
-/.cache/*
-!/.cache/peanut-review/
-/.cache/peanut-review/*
-!/.cache/peanut-review/.peanut-review.json
+/.cache/
 /LOCAL_CONTEXT.md
 /research/
 /codex-session-*.md

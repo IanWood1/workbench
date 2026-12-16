@@ -35,9 +35,9 @@ Source `.envrc` from the reviewed checkout: `PEANUT_REVIEW_ROOT` selects the
 internal root under `projects-emu/` and the public root otherwise.
 `PEANUT_PUBLIC_REVIEW_ROOT` and `PEANUT_INTERNAL_REVIEW_ROOT` name both roots;
 `PR_ROOT` keeps the internal root as the dashboard's primary root for its queue.
-The tracked reviewer configuration is
-`.cache/peanut-review/.peanut-review.json`; queue mappings and session data stay
-local and ignored. Start the dashboard after sourcing the environment:
+The shared reviewer configuration lives in `config/peanut-review.json`.
+Queue mappings and session data stay under the ignored `.cache/` directory.
+The dashboard uses the same environment.
 
 ```bash
 peanut_review_serve.sh
@@ -298,7 +298,7 @@ Outside a preconfigured workspace, GitHub PR flow usually starts from a
 ```
 
 In `workbench`, do not create another repository-local config. Use the
-shared `.cache/peanut-review/.peanut-review.json`; it resolves the reviewed
+shared `config/peanut-review.json`; it resolves the reviewed
 repository from the current working directory and stores sessions under
 `$PEANUT_REVIEW_ROOT`: public reviews use `public-sessions/`, and internal
 reviews use `sessions/`, both under the main workspace's `.cache/peanut-review/`.
@@ -472,7 +472,7 @@ is the intended snapshot and preserve any uncommitted work.
 
 ```bash
 PR=https://github.com/owner/repo/pull/123
-CONFIG=<path-to-.peanut-review.json>
+CONFIG="$SUPER_WORKSPACE/config/peanut-review.json"
 
 # Run inside the target checkout. Config discovery walks upward from cwd.
 # Keep --config when the selected config is outside the checkout.
@@ -711,7 +711,7 @@ locations change. Run discovery in the same environment and OS account as the
 web server so its `gh` credential store and filesystem paths are available.
 
 1. **Locate the existing config and session root.** In `workbench`, the
-   tracked `.cache/peanut-review/.peanut-review.json` selects reviewers, models,
+   tracked `config/peanut-review.json` selects reviewers, models,
    runners, and `reviewRoot`. The separate, gitignored queue config selects
    GitHub accounts and checkout mappings. Save it at
    `<primary-session-root>/.queue/config.json` for automatic loading, or preserve
@@ -727,7 +727,7 @@ web server so its `gh` credential store and filesystem paths are available.
    META_WORKSPACE="$HOME/workbench"
    PEANUT_REVIEW_DIR="$META_WORKSPACE/tools/peanut-review"
    PR_BIN="$PEANUT_REVIEW_DIR/bin/peanut-review"
-   REVIEW_CONFIG="$META_WORKSPACE/.cache/peanut-review/.peanut-review.json"
+   REVIEW_CONFIG="$META_WORKSPACE/config/peanut-review.json"
    PR_ROOT="$META_WORKSPACE/.cache/peanut-review/sessions"
    QUEUE_CONFIG="$PR_ROOT/.queue/config.json"
    ```
@@ -797,7 +797,7 @@ belong only in the local config.
       "label": "Public",
       "cloneRoot": "$HOME/workbench/projects",
       "worktreeRoot": "$HOME/workbench/projects/worktrees",
-      "reviewConfig": "$HOME/workbench/.cache/peanut-review/.peanut-review.json",
+      "reviewConfig": "$HOME/workbench/config/peanut-review.json",
       "repositories": {
         "example-public-org/widget": {
           "path": "$HOME/workbench/projects/widget",
@@ -811,7 +811,7 @@ belong only in the local config.
       "label": "EMU",
       "cloneRoot": "$HOME/workbench/projects-emu",
       "worktreeRoot": "$HOME/workbench/projects-emu/worktrees",
-      "reviewConfig": "$HOME/workbench/.cache/peanut-review/.peanut-review.json",
+      "reviewConfig": "$HOME/workbench/config/peanut-review.json",
       "repositories": {
         "example-emu-org/component": {
           "path": "$HOME/workbench/projects-emu/example-emu-org/component",

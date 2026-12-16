@@ -40,7 +40,7 @@ curator. Launched agents perform only their assigned reviewer or curator role.
   migrates anchors, replies or rebuts in existing threads, resolves addressed
   concerns, and launches the next configured round.
 
-Use exactly the `agents` entries from the selected `.peanut-review.json` when
+Use exactly the `agents` entries from the selected configuration when
 creating a session. When resuming, use the lineup captured in `session.json`;
 do not silently replace it with a changed project config. Entries with
 `role: curator` are curators; the other entries are reviewers. Preserve their
@@ -135,7 +135,7 @@ For `curate`, orchestrate the configured curator to produce a push-ready,
 author-facing comment set. Do not perform curation in the driver:
 
 - Resolve the live session path and source checkout. If the current directory
-  is a wrapper, read `.peanut-review.json` first and keep `reviewRoot`,
+  is a wrapper, read the selected config first and keep `reviewRoot`,
   `workspaceRoot`, and `repoRelative` separate.
 - Read `comments --format json`. Also read
   `comments --include-deleted --format json` when duplicate cleanup, prior
@@ -179,7 +179,7 @@ For first-time queue setup or mapping updates, follow the README's
 
 - Discover the actual enclosing workspace, running server's session root and
   queue-config path, and available tool checkout. Preserve existing queue
-  entries. The tracked `.cache/peanut-review/.peanut-review.json` controls agents
+  entries. The tracked `config/peanut-review.json` controls agents
   and review roots; the gitignored `<primary-session-root>/.queue/config.json`
   controls accounts and checkout mappings. Keep private mappings out of the
   tracked reviewer config.
@@ -289,8 +289,7 @@ Use `--review-scope public` or `--review-scope internal` when running from an
 ambiguous location. Existing sessions still use the ordinary `peanut-review
 --session ...` commands. Standalone Peanut retains its configurable roots.
 
-When `.peanut-review.json` exists, use it as-is. In this workspace, use the
-shared config at `.cache/peanut-review/.peanut-review.json`, run from the
+In Workbench, use the shared `config/peanut-review.json`. Run from the
 branch-backed development worktree under `projects/worktrees/<repo>/`, and
 store `<repo>-pr-<number>-<change>` sessions under the appropriate shared root:
 
@@ -358,7 +357,7 @@ tool and shared config remain reachable:
 ```bash
 META_WORKSPACE="$SUPER_WORKSPACE"
 PR_BIN="$META_WORKSPACE/tools/peanut-review/bin/peanut-review"
-CONFIG="$META_WORKSPACE/.cache/peanut-review/.peanut-review.json"
+CONFIG="$META_WORKSPACE/config/peanut-review.json"
 WORKTREE="$META_WORKSPACE/projects/worktrees/<repo>/<task>-<change>"
 
 cd "$WORKTREE"
@@ -486,7 +485,7 @@ updates to public project selectors.
 
    ```bash
    workspace-peanut-review start <pr-number-or-url> \
-     --config "$SUPER_WORKSPACE/.cache/peanut-review/.peanut-review.json" --no-launch
+     --config "$SUPER_WORKSPACE/config/peanut-review.json" --no-launch
    SESSION=<printed-session-path>
    ```
 

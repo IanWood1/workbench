@@ -60,7 +60,7 @@ if ! tooling_env_python_compatible "$python_bin" "$TOOLING_SOURCE_ROOT/pyproject
   echo "Tool environment does not satisfy $TOOLING_SOURCE_ROOT/pyproject.toml; run peanut-review-setup.sh." >&2
   exit 1
 fi
-"$python_bin" - "$WORKSPACE_MAIN_ROOT" <<'PY'
+"$python_bin" - "$SUPER_WORKSPACE" <<'PY'
 import json
 from pathlib import Path
 import shutil
@@ -70,7 +70,7 @@ from peanut_review.validation import validate_project_config
 import pygments  # noqa: F401
 
 workspace = Path(sys.argv[1])
-config_path = workspace / ".cache/peanut-review/.peanut-review.json"
+config_path = workspace / "config/peanut-review.json"
 config = validate_project_config(
     json.loads(config_path.read_text()),
     config_path=config_path,

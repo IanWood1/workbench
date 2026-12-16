@@ -64,16 +64,24 @@ def test_index_uses_staged_bytes_and_ignores_untracked_files():
     check("--index")
 
 
-def test_force_added_session_is_blocked_but_shared_config_is_allowed():
-    root = Path(".cache/peanut-review")
-    (root / "sessions").mkdir(parents=True)
+@pytest.mark.parametrize("cached", [
+    ".cache/peanut-review/.peanut-review.json",
+    ".cache/peanut-review/sessions/review.json",
+])
+def test_only_the_shared_config_outside_cache_is_allowed(cached):
+    config = Path("config/peanut-review.json")
+    config.parent.mkdir()
+    config.write_text("{}")
     Path(".gitignore").write_text(".cache/\n")
-    (root / ".peanut-review.json").write_text("{}")
-    git("add", "-f", str(root))
+    git("add", str(config))
     check("--index")
-    (root / "sessions/review.json").write_text("{}")
-    git("add", "-f", str(root))
+    path = Path(cached)
+    path.parent.mkdir(parents=True)
+    path.write_bytes(config.read_bytes())
+    git("add", "-f", cached)
     check("--index", error="Local-only path")
+    commit("Simulate a force-added cache file")
+    check("--history", error="Local-only path")
 
 
 def test_second_ref_includes_deleted_intermediate_data():

@@ -16,7 +16,7 @@ local code reviews with multiple agents.
 | `beads/`, `plans/`, `research/`, `reviews/`  | Local task state and notes                                           |
 
 The project repositories have their own Git histories. Workbench tracks the
-[review configuration](.cache/peanut-review/.peanut-review.json). Sessions,
+[review configuration](config/peanut-review.json). Sessions,
 account mappings, and private project details stay local.
 
 ## Machine setup
