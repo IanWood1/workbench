@@ -102,6 +102,15 @@ Optimize for a small, high-signal final comment set:
   then delete the redundant anchored copies
 - keep separate comments for distinct author actions or anchors where inline
   context is essential; a finding does not have to be blocking to stand alone
+- if you narrow a global draft to a specific change, check the current diff and
+  move it to the relevant line or range with
+  `${PR_BIN} --session ${SESSION} reanchor <comment-id> --head <full-reviewed-sha> --file <path> --line <first> --end-line <last>`.
+  Omit `--end-line` for a single line. Use a global comment for feedback that
+  spans the change.
+- after verifying that an older local draft still applies on the current diff,
+  run `${PR_BIN} --session ${SESSION} reanchor <comment-id> --head <full-reviewed-sha>`
+  to retain its placement and clear the stale label. If the relevant lines
+  moved, pass the new anchor. Check the anchors before the final GitHub dry run.
 
 Prefer existing threads over new duplicate comments:
 

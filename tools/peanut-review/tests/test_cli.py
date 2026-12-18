@@ -1413,6 +1413,68 @@ def test_edit_command_unknown_comment_errors():
     assert "not found" in err.getvalue()
 
 
+@pytest.fixture
+def reanchor_session(tmp_path):
+    repo = _make_git_repo()
+    base = _git(repo, "rev-parse", "HEAD").strip()
+    (repo / "foo.py").write_text("x = 2\ny = 3\n")
+    _git(repo, "commit", "-q", "-am", "topic")
+    head = _git(repo, "rev-parse", "HEAD").strip()
+    directory = tmp_path / "session"
+    sess.create_session(
+        workspace=str(repo), base_ref=base, topic_ref=head, session_dir=str(directory),
+    )
+    return str(directory), base, head
+
+
+@pytest.mark.parametrize("file, line, end_line, args", [
+    ("", 0, None, []),
+    ("foo.py", 1, None, []),
+    ("", 0, None, ["--file", "foo.py", "--line", "1", "--end-line", "2"]),
+])
+def test_reanchor_refreshes_verified_draft_in_place(
+    reanchor_session, file, line, end_line, args,
+):
+    directory, base, head = reanchor_session
+    draft = models.Comment(
+        author="vera", file=file, line=line, end_line=end_line,
+        body="Please use descriptive names.", versions=[{"body": "Earlier wording"}],
+        head_sha=base, stale=True,
+    )
+    store.append_comment(directory, draft)
+    assert main(["--session", directory, "reanchor", draft.id, "--head", head, *args]) == 0
+
+    [updated] = store.read_all_comments(directory)
+    expected = dict(asdict(draft), head_sha=head, stale=False)
+    if args:
+        expected.update(file="foo.py", line=1, end_line=2)
+    assert asdict(updated) == expected
+
+
+@pytest.mark.parametrize("fields, use_old_head, args, error", [
+    ({"external_source": "github", "external_id": "7"}, False, [], "imported or published"),
+    ({"external_id": "8"}, False, [], "imported or published"),
+    ({"deleted": True}, False, [], "live top-level"),
+    ({"file": "foo.py", "line": 1, "reply_to": "c_parent"}, False, [], "live top-level"),
+    ({}, True, [], "must match the full SHA"),
+    ({}, False, ["--file", "foo.py", "--line", "2", "--end-line", "3"], "outside the review diff"),
+    ({}, False, ["--end-line", "2"], "requires --file"),
+    ({"category": "approve"}, False, ["--file", "foo.py", "--line", "1"], "top-level global"),
+])
+def test_reanchor_rejects_unverified_anchor_or_ineligible_comment(
+    reanchor_session, fields, use_old_head, args, error, capsys,
+):
+    directory, base, head = reanchor_session
+    draft = models.Comment(author="vera", body="Review", stale=True, head_sha=base, **fields)
+    store.append_comment(directory, draft)
+    requested_head = base if use_old_head else head
+
+    assert main(["--session", directory, "reanchor", draft.id,
+                 "--head", requested_head, *args]) == 1
+    assert error in capsys.readouterr().err
+    assert store.read_all_comments(directory) == [draft]
+
+
 def test_migrate_repairs_stale_topic_ref_without_restaling_comments():
     repo = _make_git_repo()
     base_sha = _git(repo, "rev-parse", "HEAD").strip()

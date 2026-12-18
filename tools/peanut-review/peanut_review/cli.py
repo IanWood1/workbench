@@ -162,7 +162,11 @@ def _sync_session_to_pr(
         workspace=workspace,
         repo_relative=repo_relative,
     )
-    stale_count = store.mark_stale(session_dir) if head_changed else 0
+    stale_count = 0
+    if head_changed:
+        with sess._session_lock(session_dir):
+            if sess.load_session(session_dir).current_head == session.current_head:
+                stale_count = store.mark_stale(session_dir, current_head=session.current_head)
     return session, head_changed, changed, stale_count
 
 
@@ -965,6 +969,54 @@ def cmd_edit(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_reanchor(args: argparse.Namespace) -> int:
+    from . import gh_push
+
+    session_dir = _get_session_dir(args)
+    anchor = None
+    if args.file is not None or args.line is not None or args.end_line is not None:
+        if not args.file or args.line is None or args.line < 1:
+            print("Error: an inline anchor requires --file and a positive --line",
+                  file=sys.stderr)
+            return 1
+        if args.end_line is not None and args.end_line < args.line:
+            print("Error: --end-line must be at or after --line", file=sys.stderr)
+            return 1
+        anchor = (args.file, args.line, args.end_line)
+
+    try:
+        with sess._session_lock(session_dir):
+            s = sess.load_session(session_dir)
+            if args.head != s.current_head or args.head != s.topic_ref:
+                raise ValueError("--head must match the full SHA of the current review diff")
+
+            def validate_anchor(comment: models.Comment) -> None:
+                if comment.file == sess.GLOBAL_FILE:
+                    return
+                if comment.file == sess.META_FILE or comment.side.lower() != "right":
+                    raise ValueError("an inline anchor must be on the new side of the review diff")
+                index = gh_push.build_review_anchor_index(
+                    sess.review_repo_path(s), s.base_ref, s.topic_ref,
+                )
+                if index.error is not None:
+                    raise ValueError(f"could not validate the review diff: {index.error}")
+                if not index.can_anchor(comment):
+                    raise ValueError(f"anchor {comment.file}:{comment.line} is outside the review diff")
+
+            updated = store.reanchor_comment(
+                session_dir, args.comment_id, head_sha=s.current_head,
+                anchor=anchor, validate_anchor=validate_anchor,
+            )
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return 1
+    if not updated:
+        print(f"Error: comment {args.comment_id} not found", file=sys.stderr)
+        return 1
+    print(f"Reanchored {args.comment_id} at {args.head[:12]}")
+    return 0
+
+
 def _require_github(session_dir: str) -> tuple[models.Session, models.GitHubPR] | None:
     """Load the session and require it be GitHub-backed.
 
@@ -1452,23 +1504,22 @@ def cmd_verdict(args: argparse.Namespace) -> int:
 def cmd_migrate(args: argparse.Namespace) -> int:
     """Update session for a new HEAD commit, mark comments stale."""
     session_dir = _get_session_dir(args)
-    s = sess.load_session(session_dir)
-
     requested_head = args.new_head or "HEAD"
     try:
-        new_head = sess.resolve_git_ref(sess.repo_path(s), requested_head)
-        head_changed = new_head != s.current_head
-        metadata_changed = sess.retarget_review_head(s, new_head)
+        with sess._session_lock(session_dir):
+            s = sess.load_session(session_dir)
+            new_head = sess.resolve_git_ref(sess.repo_path(s), requested_head)
+            head_changed = new_head != s.current_head
+            metadata_changed = sess.retarget_review_head(s, new_head)
+            if not head_changed and not metadata_changed:
+                print("HEAD unchanged, nothing to migrate")
+                return 0
+
+            count = store.mark_stale(session_dir, current_head=new_head) if head_changed else 0
+            sess.save_session(session_dir, s)
     except RuntimeError as e:
         print(f"Error: {e}", file=sys.stderr)
         return 1
-
-    if not head_changed and not metadata_changed:
-        print("HEAD unchanged, nothing to migrate")
-        return 0
-
-    count = store.mark_stale(session_dir) if head_changed else 0
-    sess.save_session(session_dir, s)
     if head_changed:
         print(f"Migrated to {new_head[:12]}, marked {count} comments stale")
     else:
@@ -1981,6 +2032,14 @@ def build_parser() -> argparse.ArgumentParser:
                     help="New category (approve/request-changes require a top-level global comment)")
     sp.add_argument("--author", help="Editor name (default: git config user.name)")
 
+    # reanchor
+    sp = sub.add_parser("reanchor", help="Refresh a verified local comment on the current diff")
+    sp.add_argument("comment_id", help="Comment ID")
+    sp.add_argument("--head", required=True, help="Full SHA of the reviewed commit")
+    sp.add_argument("--file", help="Path on the new side of the diff")
+    sp.add_argument("--line", type=int, help="First line of the replacement anchor")
+    sp.add_argument("--end-line", type=int, help="Last line of a multi-line anchor")
+
     # resolve
     sp = sub.add_parser("resolve", help="Resolve a comment")
     sp.add_argument("comment_id", help="Comment ID to resolve")
@@ -2142,6 +2201,7 @@ def main(argv: list[str] | None = None) -> int:
         "gh-pull": cmd_gh_pull,
         "gh-push-verdict": cmd_gh_push_verdict,
         "edit": cmd_edit,
+        "reanchor": cmd_reanchor,
         "set-learning": cmd_set_learning,
         "learning": cmd_learning,
         "resolve": cmd_resolve,

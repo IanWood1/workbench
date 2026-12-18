@@ -606,6 +606,20 @@ gh pr co "$PR"
 "$PR_BIN" --session "$SESSION" comments --since "$LAST_COMMENT_ID"
 ```
 
+After verifying that a local draft still applies, refresh its anchor on the
+reviewed commit. Pass the full head SHA shown in `session.json`. Omit the file and
+line options to retain the existing placement and clear its stale label. To
+place a comment inline, use a line or range on the new side of the review diff.
+
+```bash
+"$PR_BIN" --session "$SESSION" reanchor "$COMMENT_ID" --head "$REVIEWED_SHA"
+"$PR_BIN" --session "$SESSION" reanchor "$COMMENT_ID" --head "$REVIEWED_SHA" \
+  --file path/to/file --line 10 --end-line 11
+```
+
+The command updates the local draft in place and preserves its ID, wording,
+and history. Imported and published GitHub comments keep their original anchors.
+
 Session base/head refs are stored as commit SHAs. Opening the web UI never
 retargets them: if the checkout has moved, the page reports that the workspace
 differs until `sync-pr` (GitHub sessions) or `migrate` (local sessions) is run

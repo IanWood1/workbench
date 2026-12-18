@@ -4,7 +4,9 @@ from __future__ import annotations
 import json
 import logging
 import os
+from collections.abc import Callable
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 
 from .models import (
@@ -315,6 +317,36 @@ def undelete_comment(session_dir: str | Path, comment_id: str) -> bool:
     return _mutate_comment(session_dir, comment_id, _apply)
 
 
+def reanchor_comment(
+    session_dir: str | Path,
+    comment_id: str,
+    *,
+    head_sha: str,
+    anchor: tuple[str, int, int | None] | None,
+    validate_anchor: Callable[[Comment], None],
+) -> bool:
+    """Refresh a verified local draft, optionally moving its anchor."""
+    from .session import META_FILE
+
+    def _apply(c: Comment) -> None:
+        if c.external_source or c.external_id or c.external_url:
+            raise ValueError("cannot reanchor an imported or published comment")
+        if c.deleted or c.reply_to or c.file == META_FILE:
+            raise ValueError("only live top-level review comments can be reanchored")
+        file, line, end_line = anchor if anchor is not None else (c.file, c.line, c.end_line)
+        updated = replace(c, file=file, line=line, end_line=end_line,
+                          side="right" if anchor is not None else c.side,
+                          stale=False, head_sha=head_sha)
+        _validate_comment(updated)
+        validate_anchor(updated)
+        c.file, c.line, c.end_line = updated.file, updated.line, updated.end_line
+        c.side = updated.side
+        c.stale = updated.stale
+        c.head_sha = updated.head_sha
+
+    return _mutate_comment(session_dir, comment_id, _apply)
+
+
 def edit_comment(
     session_dir: str | Path, comment_id: str, *,
     body: str | None = None,
@@ -378,8 +410,8 @@ def thread_for(comments: list[Comment], parent_id: str) -> list[Comment]:
     return [parent, *replies]
 
 
-def mark_stale(session_dir: str | Path) -> int:
-    """Mark all unresolved comments as stale. Returns count marked."""
+def mark_stale(session_dir: str | Path, *, current_head: str | None = None) -> int:
+    """Mark unresolved comments stale, optionally keeping current-head drafts."""
     cdir = _comments_dir(session_dir)
     count = 0
     for f in cdir.glob("*.jsonl"):
@@ -387,6 +419,8 @@ def mark_stale(session_dir: str | Path) -> int:
             comments = _read_jsonl_unlocked(f)
             changed = False
             for c in comments:
+                if current_head is not None and c.head_sha == current_head:
+                    continue
                 if not c.resolved and not c.stale and not c.deleted:
                     c.stale = True
                     changed = True
